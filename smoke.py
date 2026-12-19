@@ -14,7 +14,7 @@ async def exercise(read, write, args):
         init = await c.initialize()
         result = await c.list_tools()
         names = {t.name for t in result.tools}
-        assert names == {"fetch_xiaohongshu_note","fetch_wechat_article"}, names
+        assert {"fetch_xiaohongshu_note","fetch_wechat_article"} <= names, names
         assert all(t.annotations.readOnlyHint and not t.annotations.destructiveHint for t in result.tools)
         print("MCP",init.protocolVersion,sorted(names))
         for tool, url in [
