@@ -40,7 +40,7 @@ async def exercise(read, write, args):
 
 async def main(args):
     if args.http:
-        async with streamable_http_client("http://127.0.0.1:8787/mcp") as (rd,wr,_):
+        async with streamable_http_client(f"http://127.0.0.1:{args.port}/mcp") as (rd,wr,_):
             await exercise(rd,wr,args)
     else:
         server = StdioServerParameters(command=sys.executable,args=[str(Path(__file__).with_name("server.py"))])
@@ -50,6 +50,7 @@ async def main(args):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--http",action="store_true")
+    p.add_argument("--port", type=int, default=8787, help="服务端的本机 HTTP 端口")
     p.add_argument("--xhs")
     p.add_argument("--wechat")
     asyncio.run(main(p.parse_args()))

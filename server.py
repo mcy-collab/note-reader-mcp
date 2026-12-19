@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import os
 from typing import Annotated
 from pydantic import Field
 from mcp.server.fastmcp import FastMCP
@@ -44,8 +45,27 @@ async def fetch_wechat_article(
         result = await asyncio.to_thread(tool_fetch_wechat, dict(url=url, max_chars=max_chars))
     return json.loads(result)
 
+def cli(argv=None):
+    p = argparse.ArgumentParser(description="公开图文阅读 MCP（默认 stdio，HTTP 仅本机）")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--transport", choices=("stdio", "streamable-http"), default="stdio")
+    mode.add_argument("--http", action="store_true", help="兼容写法，等同于 --transport streamable-http")
+    p.add_argument("--port", type=int, help="仅 HTTP：本机端口，默认 8787")
+    args = p.parse_args(argv)
+    use_http = args.http or args.transport == "streamable-http"
+    if args.port is not None and not use_http:
+        p.error("--port 仅适用于 Streamable HTTP")
+    if use_http:
+        try:
+            port = args.port if args.port is not None else int(os.environ.get("NOTE_READER_MCP_PORT", "8787"))
+            if not 1024 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            p.error("HTTP 端口须为 1024–65535 的整数")
+        app.settings.host = "127.0.0.1"
+        app.settings.port = port
+    app.run(transport="streamable-http" if use_http else "stdio")
+
+
 if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("--http", action="store_true", help="loopback streamable HTTP, port 8787")
-    args = p.parse_args()
-    app.run(transport="streamable-http" if args.http else "stdio")
+    cli()

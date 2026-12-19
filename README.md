@@ -1,6 +1,6 @@
 # 小红书 × 微信公众号｜公开图文阅读 MCP
 
-把一条公开链接发给小机，就能读笔记、看配图或读公众号正文。不需要小红书或微信密码，不需要模型 API 密钥。**这是可自行运行的源码，不是已上架的 ChatGPT 插件，也没有公用服务器。**
+把一条公开链接发给小机，就能读笔记、看配图或读公众号正文。不需要小红书或微信密码，不需要模型 API 密钥。**这是可自行运行的通用 MCP 服务，支持 stdio 和 Streamable HTTP，不绑定特定客户端，也没有公用服务器。** 安装只需 Python；不需要 Node、浏览器或平台账号。
 
 - **小红书**：正文、作者、正文配图；支持常见分享短链。一批最多 6 张，可以翻页；视频不拿封面凑数。评论默认关闭，需要时可显式请求。
 - **公众号**：标题、作者、日期、正文（不含图片）；区分限流、验证、明确不可用和没有识别到正文。
@@ -27,9 +27,9 @@ py -3 -m venv .venv
 
 看到两个工具名和两个 `INVALID_URL: OK` 就说明安装和本机 MCP 通了。这个检测故意用假链接，不是安装报错。
 
-## 2. 连到你用的小机
+## 2. 连到任意支持 MCP 的客户端
 
-### 路线 A：桌面 MCP 客户端（最短）
+### 路线 A：stdio（由客户端启动）
 
 添加 stdio MCP，把命令设为虚拟环境中的 Python **绝对路径**，参数设为本目录 `server.py` 的**绝对路径**。不同客户端的配置位置不完全一样。配置示例（Windows 的 JSON 路径可用正斜杠，例：`C:/Tools/note-reader-mcp/...`）：
 
@@ -44,13 +44,22 @@ py -3 -m venv .venv
 }
 ```
 
-### 路线 B：ChatGPT 网页（需要帐号或工作区支持自定义 MCP）
+### 路线 B：Streamable HTTP（本机）
 
-1. 在上面安装成功的电脑运行 `.venv/bin/python server.py --http`。Windows 把 Python 命令换成 `.\.venv\Scripts\python.exe`。进程不退出时服务才在。
-2. 服务默认只有本机能访问：`http://127.0.0.1:8787/mcp`。**不能把 localhost 直接填给云端 ChatGPT。** 优先把这个本机地址配进自己的 [Secure MCP Tunnel](https://developers.openai.com/plugins/deploy/connect-chatgpt)，然后在 ChatGPT 网页的「插件 → ＋ → 添加自定义 MCP 服务器」选择该 Tunnel。已经有自建服务的用户也可使用自己受保护的 HTTPS `/mcp`，按照环境配置认证、限流和访问权限；不要把 8787 直接暴露给整个互联网。本仓不提供公网代管、认证网关或已建好的 Tunnel。
-3. 创建并安装后，在新聊天里通过 `@` 选中它。先贴一条你知道能公开打开的链接做自测。插件显示可连接但没找到工具时，刷新工具列表并确认连接的是 `/mcp`，不是首页。
+启动服务：
 
-入口以 [OpenAI 的自定义 MCP 指南](https://developers.openai.com/api/docs/guides/custom-mcp-server) 为准。这里的本机测试不等于在你的 ChatGPT 帐号完成安装。使用 Tunnel 时运行进程和 Tunnel 的电脑需要在线。
+```sh
+.venv/bin/python server.py --transport streamable-http
+```
+
+Windows 用 `.\.venv\Scripts\python.exe` 代替 Python 命令。客户端选择 **Streamable HTTP**，URL 填 **http://127.0.0.1:8787/mcp**（不是旧 SSE）。原来的 `server.py --http` 仍有效。端口冲突时，使用 `--port 18787` 或环境变量 `NOTE_READER_MCP_PORT=18787`；两者同时存在时以命令行优先。合法端口为 1024–65535；配置了其它端口就同步改客户端 URL 和自检的 `--port`。用 Ctrl+C 停止前台服务。
+
+HTTP 固定绑定 127.0.0.1，仅本机，无内置多用户认证。不要直接暴露给公网。若使用某个云端客户端，不能直接把本机的 localhost 填给它；需要另外配置自己信任、带访问控制的连接。本项目不提供云托管或鉴权网关。
+
+### 两个标准工具
+
+- `fetch_xiaohongshu_note`：`{"url":"<公开笔记链接>","images":4,"image_offset":0,"comments":0}`。最多每次读 6 张。需要继续时用返回提示中的 `image_offset`。
+- `fetch_wechat_article`：`{"url":"<正式公众号文章链接>","max_chars":12000}`。正文可能按长度截断；图片不在这个接口返回。
 
 ## 3. 可以直接复制给小机的话
 
@@ -62,6 +71,6 @@ py -3 -m venv .venv
 
 ## 测试与边界
 
-`python -m unittest -v test_readers`（使用虚拟环境中的 Python）跑合成回归；`smoke.py` 验证 stdio，先启动服务再运行 `smoke.py --http` 验证本机 Streamable HTTP。只处理单条链接，不登录、不发帖、不点赞、不批量抓取，不携带任何私站数据。平台更改网页结构或访问限制会影响结果。
+`python -m unittest -v test_readers`（使用虚拟环境中的 Python）跑合成回归；`smoke.py` 验证 stdio，先启动服务再运行 `smoke.py --http` 验证本机 Streamable HTTP（自定义端口时加 `--port 18787`）。只处理单条链接，不登录、不发帖、不点赞、不批量抓取，不携带任何私站数据。平台更改网页结构或访问限制会影响结果。
 
 MIT · mcy-collab
